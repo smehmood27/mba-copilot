@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   FileText,
+  Flame,
   FolderUp,
   GraduationCap,
   Layers,
@@ -15,6 +16,7 @@ import {
   Menu,
   MessageSquarePlus,
   Moon,
+  Palette,
   ScrollText,
   Send,
   Settings,
@@ -28,6 +30,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDropzone, type DropEvent } from 'react-dropzone';
 import ReactMarkdown from 'react-markdown';
 import DocumentTree from './components/DocumentTree';
+import FocusTimer from './components/FocusTimer';
+import StudioModal from './components/StudioModal';
 import PasswordGate from './components/PasswordGate';
 import SetupDiagnostics from './components/SetupDiagnostics';
 import SettingsModal, { loadSettings } from './components/SettingsModal';
@@ -44,6 +48,19 @@ import type {
 import { DEFAULT_SETTINGS } from './types';
 import { summarizeUploads } from '@/lib/upload-summary';
 import { chatToMarkdown, FOLLOW_UPS, STUDY_TOOLS } from '@/lib/study-tools';
+import {
+  currentStreak,
+  DEFAULT_PERSONALIZATION,
+  EMPTY_STATS,
+  greeting,
+  parsePersonalization,
+  parseStats,
+  PERSONALIZE_KEY,
+  recordQuestion,
+  STUDY_STATS_KEY,
+  type Personalization,
+  type StudyStats,
+} from '@/lib/personalize';
 import {
   DESELECTED_KEY,
   deselectedOf,
@@ -165,6 +182,11 @@ export default function Home() {
   const [expandedSources, setExpandedSources] = useState<Set<number>>(new Set());
   const [dark, setDark] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const [persona, setPersona] = useState<Personalization>(DEFAULT_PERSONALIZATION);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [stats, setStats] = useState<StudyStats>(EMPTY_STATS);
+  // The time, set after mount: the greeting depends on the visitor's clock, not the server's.
+  const [now, setNow] = useState<Date | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   // The latest lists, for code that reads them after an await or from a callback made
@@ -238,7 +260,22 @@ export default function Home() {
     setFolders(foldersRef.current);
     // The inline script in layout.tsx already set the class; read it back for the toggle.
     setDark(document.documentElement.classList.contains('dark'));
+    setPersona(parsePersonalization(localStorage.getItem(PERSONALIZE_KEY)));
+    setStats(parseStats(localStorage.getItem(STUDY_STATS_KEY)));
+    setNow(new Date());
   }, []);
+
+  // Personalization changes apply at once (the layout script applies them at load).
+  const changePersona = (next: Personalization) => {
+    setPersona(next);
+    document.documentElement.dataset.accent = next.accent;
+    document.documentElement.dataset.font = next.display;
+    try {
+      localStorage.setItem(PERSONALIZE_KEY, JSON.stringify(next));
+    } catch {
+      // The look still changes for this visit.
+    }
+  };
 
   const toggleTheme = () => {
     const next = !dark;
@@ -319,6 +356,13 @@ export default function Home() {
     if (scope === null) return;
 
     const userMessage = text.trim();
+    const nextStats = recordQuestion(stats, new Date());
+    setStats(nextStats);
+    try {
+      localStorage.setItem(STUDY_STATS_KEY, JSON.stringify(nextStats));
+    } catch {
+      // The count still shows for this visit.
+    }
     setInput('');
     setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
     setIsLoading(true);
@@ -787,7 +831,14 @@ export default function Home() {
     <PasswordGate>
       <div className="flex flex-col h-screen">
         {diagnostics && !diagnostics.ok && <SetupDiagnostics result={diagnostics} />}
-        <div className="flex flex-1 min-h-0 bg-slate-50 page-glow">
+        <div className="relative isolate flex flex-1 min-h-0 bg-slate-50">
+        <div className="aurora" aria-hidden="true" />
+        <StudioModal
+          isOpen={studioOpen}
+          onClose={() => setStudioOpen(false)}
+          value={persona}
+          onChange={changePersona}
+        />
         {/* Error Banner */}
         {error && (
           <div className="fixed top-0 left-0 right-0 z-50 bg-red-500 text-white px-4 py-2 text-center text-sm">
@@ -928,7 +979,9 @@ export default function Home() {
               <GraduationCap className="w-5 h-5 text-white" />
             </div>
             <div className="flex-1">
-              <h1 className="text-lg font-semibold tracking-tight text-slate-800">MBA Copilot</h1>
+              <h1 className="font-display text-xl font-semibold tracking-tight text-slate-800">
+                {persona.copilotName}
+              </h1>
               <div className="flex items-center gap-3">
                 <p className="text-sm text-slate-500 hidden sm:block">
                   Searching {searchScope}
@@ -963,6 +1016,15 @@ export default function Home() {
                 )}
               </div>
             </div>
+            <FocusTimer />
+            <button
+              onClick={() => setStudioOpen(true)}
+              className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+              title="Make it yours: names, colors, style"
+              aria-label="Make it yours"
+            >
+              <Palette className="w-5 h-5 text-slate-600" />
+            </button>
             <button
               onClick={toggleTheme}
               className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
@@ -1008,13 +1070,32 @@ export default function Home() {
                 <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-columbia-400 to-columbia-700 flex items-center justify-center shadow-lg shadow-columbia-600/30">
                   <Sparkles className="w-8 h-8 text-white" />
                 </div>
-                <h2 className="text-3xl font-semibold tracking-tight text-slate-800 mb-2">
+                {now && (
+                  <p className="text-sm font-medium text-columbia-600 mb-1">
+                    {greeting(persona.name, now)}
+                  </p>
+                )}
+                <h2 className="font-display text-4xl font-semibold tracking-tight text-slate-800 mb-3">
                   What are we studying today?
                 </h2>
-                <p className="text-slate-600 mb-8">
+                <p className="text-slate-600 mb-4">
                   Upload your course materials, then ask questions or turn them into study aids
                   in one click.
                 </p>
+                {now && stats.questions > 0 && (
+                  <div className="flex justify-center gap-2 mb-8 text-xs font-medium">
+                    {currentStreak(stats, now) > 0 && (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-columbia-50 border border-columbia-200 text-columbia-700">
+                        <Flame className="w-3.5 h-3.5" />
+                        {currentStreak(stats, now)}-day streak
+                      </span>
+                    )}
+                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-slate-200 text-slate-600">
+                      {stats.questions} question{stats.questions === 1 ? '' : 's'} asked
+                    </span>
+                  </div>
+                )}
+                {!(now && stats.questions > 0) && <div className="mb-4" />}
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
                   Study tools
                 </p>

@@ -17,8 +17,54 @@
   --columbia-50: 240 247 255;
   --columbia-100: 224 239 255;
   --columbia-200: 185 223 255;
+  --columbia-300: 124 196 255;
+  --columbia-400: 54 165 255;
+  --columbia-500: 12 135 242;
+  --columbia-600: 0 111 207;
+  --columbia-700: 0 88 167;
+  --columbia-800: 0 74 138;
+  --columbia-900: 0 61 114;
   --surface: 255 255 255;
   color-scheme: light;
+}
+
+/* Accent palettes. The "columbia-*" classes are the accent, whatever its color:
+   html[data-accent] swaps the values. Dark mode gets deeper 50-200 tints. */
+[data-accent='ember'] {
+  --columbia-50: 255 247 237; --columbia-100: 255 237 213; --columbia-200: 254 215 170;
+  --columbia-300: 253 186 116; --columbia-400: 251 146 60; --columbia-500: 249 115 22;
+  --columbia-600: 234 88 12; --columbia-700: 194 65 12; --columbia-800: 154 52 18; --columbia-900: 124 45 18;
+}
+[data-accent='ember'].dark { --columbia-50: 40 20 8; --columbia-100: 58 28 10; --columbia-200: 90 40 12; }
+
+[data-accent='forest'] {
+  --columbia-50: 236 253 245; --columbia-100: 209 250 229; --columbia-200: 167 243 208;
+  --columbia-300: 110 231 183; --columbia-400: 52 211 153; --columbia-500: 16 185 129;
+  --columbia-600: 5 150 105; --columbia-700: 4 120 87; --columbia-800: 6 95 70; --columbia-900: 6 78 59;
+}
+[data-accent='forest'].dark { --columbia-50: 6 32 26; --columbia-100: 7 48 38; --columbia-200: 8 72 56; }
+
+[data-accent='violet'] {
+  --columbia-50: 245 243 255; --columbia-100: 237 233 254; --columbia-200: 221 214 254;
+  --columbia-300: 196 181 253; --columbia-400: 167 139 250; --columbia-500: 139 92 246;
+  --columbia-600: 124 58 237; --columbia-700: 109 40 217; --columbia-800: 91 33 182; --columbia-900: 76 29 149;
+}
+[data-accent='violet'].dark { --columbia-50: 24 16 48; --columbia-100: 36 24 76; --columbia-200: 54 34 112; }
+
+[data-accent='rose'] {
+  --columbia-50: 255 241 242; --columbia-100: 255 228 230; --columbia-200: 254 205 211;
+  --columbia-300: 253 164 175; --columbia-400: 251 113 133; --columbia-500: 244 63 94;
+  --columbia-600: 225 29 72; --columbia-700: 190 18 60; --columbia-800: 159 18 57; --columbia-900: 136 19 55;
+}
+[data-accent='rose'].dark { --columbia-50: 46 14 22; --columbia-100: 70 18 30; --columbia-200: 104 24 42; }
+
+/* Headings use the serif unless the student picks plain sans. */
+[data-font='sans'] .font-display {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+.font-display {
+  font-optical-sizing: auto;
 }
 
 /* Dark theme: the slate scale is reversed, so "text-slate-800" becomes near-white
@@ -77,10 +123,46 @@ body {
   backdrop-filter: blur(14px);
 }
 
-.page-glow {
-  background-image:
-    radial-gradient(60rem 30rem at 85% -10%, rgb(12 135 242 / 0.08), transparent 60%),
-    radial-gradient(40rem 24rem at -10% 110%, rgb(0 111 207 / 0.06), transparent 60%);
+/* A slow aurora in the accent color, behind everything. */
+.aurora {
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  pointer-events: none;
+}
+.aurora::before,
+.aurora::after {
+  content: '';
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  opacity: 0.22;
+}
+.aurora::before {
+  width: 38rem;
+  height: 38rem;
+  top: -14rem;
+  right: -8rem;
+  background: rgb(var(--columbia-400));
+  animation: drift 22s ease-in-out infinite alternate;
+}
+.aurora::after {
+  width: 30rem;
+  height: 30rem;
+  bottom: -12rem;
+  left: 10%;
+  background: rgb(var(--columbia-600));
+  opacity: 0.16;
+  animation: drift 28s ease-in-out infinite alternate-reverse;
+}
+.dark .aurora::before,
+.dark .aurora::after {
+  opacity: 0.28;
+}
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-6rem, 4rem, 0) scale(1.15); }
 }
 
 @media (prefers-reduced-motion: reduce) {
