@@ -3,13 +3,91 @@
 @tailwind utilities;
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  /* Light theme: Tailwind's default slate, as space-separated RGB. */
+  --slate-50: 248 250 252;
+  --slate-100: 241 245 249;
+  --slate-200: 226 232 240;
+  --slate-300: 203 213 225;
+  --slate-400: 148 163 184;
+  --slate-500: 100 116 139;
+  --slate-600: 71 85 105;
+  --slate-700: 51 65 85;
+  --slate-800: 30 41 59;
+  --slate-900: 15 23 42;
+  --columbia-50: 240 247 255;
+  --columbia-100: 224 239 255;
+  --columbia-200: 185 223 255;
+  --surface: 255 255 255;
+  color-scheme: light;
+}
+
+/* Dark theme: the slate scale is reversed, so "text-slate-800" becomes near-white
+   and "bg-slate-50" becomes the deep navy page. */
+.dark {
+  --slate-50: 9 14 26;
+  --slate-100: 22 32 50;
+  --slate-200: 36 49 72;
+  --slate-300: 56 72 98;
+  --slate-400: 112 128 152;
+  --slate-500: 148 163 184;
+  --slate-600: 176 188 206;
+  --slate-700: 203 213 225;
+  --slate-800: 226 232 240;
+  --slate-900: 241 245 249;
+  --columbia-50: 11 30 56;
+  --columbia-100: 14 42 78;
+  --columbia-200: 20 62 110;
+  --surface: 15 23 38;
+  color-scheme: dark;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
+  color: rgb(var(--slate-900));
+  background: rgb(var(--slate-50));
+}
+
+.dark .bg-white {
+  background-color: rgb(var(--surface));
+}
+.dark .bg-white\/50 {
+  background-color: rgb(var(--surface) / 0.5);
+}
+.dark .bg-red-50 {
+  background-color: rgb(127 29 29 / 0.25);
+}
+.dark .bg-amber-50 {
+  background-color: rgb(120 53 15 / 0.25);
+}
+.dark .text-amber-800 {
+  color: rgb(252 211 77);
+}
+.dark .text-red-700,
+.dark .text-red-600 {
+  color: rgb(252 165 165);
+}
+.dark .border-red-200,
+.dark .border-amber-200 {
+  border-color: rgb(127 29 29 / 0.5);
+}
+
+/* Glass header and soft page glow */
+.glass {
+  background-color: rgb(var(--surface) / 0.75);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.page-glow {
+  background-image:
+    radial-gradient(60rem 30rem at 85% -10%, rgb(12 135 242 / 0.08), transparent 60%),
+    radial-gradient(40rem 24rem at -10% 110%, rgb(0 111 207 / 0.06), transparent 60%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Custom scrollbar */
@@ -59,7 +137,9 @@ body {
 }
 
 .markdown-content pre {
-  @apply bg-slate-800 text-slate-100 p-4 rounded-lg overflow-x-auto mb-3;
+  @apply p-4 rounded-lg overflow-x-auto mb-3;
+  background-color: #0f172a;
+  color: #e2e8f0;
 }
 
 .markdown-content pre code {

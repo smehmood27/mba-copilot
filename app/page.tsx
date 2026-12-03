@@ -1,17 +1,28 @@
 'use client';
 
 import {
+  BookOpen,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
+  Download,
   FileText,
   FolderUp,
+  GraduationCap,
+  Layers,
+  ListChecks,
   Menu,
   MessageSquarePlus,
+  Moon,
+  ScrollText,
   Send,
   Settings,
   Sparkles,
+  Sun,
   Upload,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDropzone, type DropEvent } from 'react-dropzone';
@@ -32,6 +43,7 @@ import type {
 } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { summarizeUploads } from '@/lib/upload-summary';
+import { chatToMarkdown, FOLLOW_UPS, STUDY_TOOLS } from '@/lib/study-tools';
 import {
   DESELECTED_KEY,
   deselectedOf,
@@ -94,6 +106,15 @@ function discardDocument(id: string): Promise<Response> {
   return fetch(`/api/backend/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+// One icon per study tool (the prompts live in lib/study-tools.ts).
+const STUDY_ICONS: Record<string, LucideIcon> = {
+  summary: BookOpen,
+  quiz: GraduationCap,
+  flashcards: Layers,
+  cheatsheet: ScrollText,
+  terms: ListChecks,
+};
+
 /** A list of strings kept in this browser's localStorage, or [] when missing or invalid. */
 function readStoredList(key: string): string[] {
   try {
@@ -142,6 +163,8 @@ export default function Home() {
   const [diagnostics, setDiagnostics] = useState<DiagnosticsResult | null>(null);
   const [settings, setSettings] = useState<ChatSettings>(DEFAULT_SETTINGS);
   const [expandedSources, setExpandedSources] = useState<Set<number>>(new Set());
+  const [dark, setDark] = useState(false);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   // The latest lists, for code that reads them after an await or from a callback made
@@ -213,7 +236,40 @@ export default function Home() {
     setSettings(loadSettings());
     foldersRef.current = readStoredList(FOLDERS_KEY);
     setFolders(foldersRef.current);
+    // The inline script in layout.tsx already set the class; read it back for the toggle.
+    setDark(document.documentElement.classList.contains('dark'));
   }, []);
+
+  const toggleTheme = () => {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.classList.toggle('dark', next);
+    try {
+      localStorage.setItem('theme', next ? 'dark' : 'light');
+    } catch {
+      // The theme still changes for this visit.
+    }
+  };
+
+  const copyAnswer = async (index: number, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIndex(index);
+      setTimeout(() => setCopiedIndex((cur) => (cur === index ? null : cur)), 1800);
+    } catch {
+      setError("Couldn't copy. Select the text and copy it yourself.");
+    }
+  };
+
+  const exportChat = () => {
+    const md = chatToMarkdown(messages, new Date());
+    const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mba-copilot-chat-${new Date().toISOString().slice(0, 10)}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     documentsRef.current = documents;
@@ -249,15 +305,20 @@ export default function Home() {
     }
   }, [error]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    return sendMessage(input);
+  };
+
+  // Every question (typed, a study tool or a follow-up chip) goes through here.
+  const sendMessage = async (text: string) => {
+    if (!text.trim() || isLoading) return;
     // undefined searches every document, [] none, and null means the document list
     // hasn't loaded, so the ticks can't be honoured yet (see lib/selection.ts).
     const scope = retrievalScope(selectedDocIds, documents.map((d) => d.id), documentsLoaded);
     if (scope === null) return;
 
-    const userMessage = input.trim();
+    const userMessage = text.trim();
     setInput('');
     setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
     setIsLoading(true);
@@ -726,7 +787,7 @@ export default function Home() {
     <PasswordGate>
       <div className="flex flex-col h-screen">
         {diagnostics && !diagnostics.ok && <SetupDiagnostics result={diagnostics} />}
-        <div className="flex flex-1 min-h-0 bg-slate-50">
+        <div className="flex flex-1 min-h-0 bg-slate-50 page-glow">
         {/* Error Banner */}
         {error && (
           <div className="fixed top-0 left-0 right-0 z-50 bg-red-500 text-white px-4 py-2 text-center text-sm">
@@ -855,7 +916,7 @@ export default function Home() {
         {/* Main Chat Area */}
         <main className="flex-1 flex flex-col min-w-0">
           {/* Header */}
-          <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 flex items-center gap-4">
+          <header className="glass sticky top-0 z-20 border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center gap-3">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
@@ -863,8 +924,11 @@ export default function Home() {
             >
               <Menu className="w-5 h-5 text-slate-600" />
             </button>
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-gradient-to-br from-columbia-400 to-columbia-700 items-center justify-center shadow-md shadow-columbia-600/30">
+              <GraduationCap className="w-5 h-5 text-white" />
+            </div>
             <div className="flex-1">
-              <h1 className="text-xl font-semibold text-slate-800">MBA Copilot</h1>
+              <h1 className="text-lg font-semibold tracking-tight text-slate-800">MBA Copilot</h1>
               <div className="flex items-center gap-3">
                 <p className="text-sm text-slate-500 hidden sm:block">
                   Searching {searchScope}
@@ -900,6 +964,28 @@ export default function Home() {
               </div>
             </div>
             <button
+              onClick={toggleTheme}
+              className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+              title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {dark ? (
+                <Sun className="w-5 h-5 text-slate-600" />
+              ) : (
+                <Moon className="w-5 h-5 text-slate-600" />
+              )}
+            </button>
+            {messages.length > 0 && (
+              <button
+                onClick={exportChat}
+                className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+                title="Export this chat as a file"
+                aria-label="Export this chat as a file"
+              >
+                <Download className="w-5 h-5 text-slate-600" />
+              </button>
+            )}
+            <button
               onClick={handleNewChat}
               className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
               title="New Chat"
@@ -918,21 +1004,46 @@ export default function Home() {
           {/* Messages */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             {messages.length === 0 ? (
-              <div className="max-w-2xl mx-auto text-center py-8 sm:py-12">
-                <Sparkles className="w-12 h-12 mx-auto mb-4 text-columbia-500" />
-                <h2 className="text-2xl font-semibold text-slate-800 mb-2">
-                  Welcome to MBA Copilot
+              <div className="max-w-2xl mx-auto text-center py-8 sm:py-12 animate-fade-up">
+                <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-columbia-400 to-columbia-700 flex items-center justify-center shadow-lg shadow-columbia-600/30">
+                  <Sparkles className="w-8 h-8 text-white" />
+                </div>
+                <h2 className="text-3xl font-semibold tracking-tight text-slate-800 mb-2">
+                  What are we studying today?
                 </h2>
                 <p className="text-slate-600 mb-8">
-                  Upload your course materials and ask questions. I&apos;ll help you understand
-                  concepts, summarize readings, and prepare for discussions.
+                  Upload your course materials, then ask questions or turn them into study aids
+                  in one click.
+                </p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                  Study tools
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8">
+                  {STUDY_TOOLS.map((tool) => {
+                    const Icon = STUDY_ICONS[tool.id] ?? Sparkles;
+                    return (
+                      <button
+                        key={tool.id}
+                        onClick={() => sendMessage(tool.prompt)}
+                        disabled={isLoading || !documentsLoaded || documents.length === 0}
+                        className="group p-4 text-left bg-white border border-slate-200 rounded-2xl hover:border-columbia-400 hover:shadow-md hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                      >
+                        <Icon className="w-5 h-5 mb-2 text-columbia-600" />
+                        <span className="block text-sm font-semibold text-slate-800">{tool.label}</span>
+                        <span className="block text-xs text-slate-500 mt-0.5">{tool.hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                  Or ask something
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {suggestedQuestions.map((q, i) => (
                     <button
                       key={i}
                       onClick={() => setInput(q)}
-                      className="p-3 text-left text-sm text-slate-600 bg-white border border-slate-200 rounded-lg hover:border-columbia-400 hover:bg-columbia-50 transition-colors"
+                      className="p-3 text-left text-sm text-slate-600 bg-white border border-slate-200 rounded-xl hover:border-columbia-400 hover:bg-columbia-50 transition-colors"
                     >
                       {q}
                     </button>
@@ -944,12 +1055,12 @@ export default function Home() {
                 {messages.map((msg, i) => (
                   <div
                     key={i}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    className={`group/msg flex flex-col animate-fade-up ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                   >
                     <div
                       className={`max-w-[90%] sm:max-w-[85%] ${
                         msg.role === 'user'
-                          ? 'bg-columbia-600 text-white'
+                          ? 'bg-gradient-to-br from-columbia-500 to-columbia-700 text-white'
                           : 'bg-white border border-slate-200'
                       } rounded-2xl px-4 py-3 shadow-sm`}
                     >
@@ -1010,6 +1121,35 @@ export default function Home() {
                         </div>
                       )}
                     </div>
+                    {msg.role === 'assistant' && (
+                      <div className="mt-1.5 ml-1 flex flex-wrap items-center gap-1.5">
+                        <button
+                          onClick={() => copyAnswer(i, msg.content)}
+                          className="flex items-center gap-1 px-2 py-1 text-xs text-slate-500 hover:text-columbia-600 hover:bg-slate-100 rounded-md transition-colors"
+                          title="Copy this answer"
+                        >
+                          {copiedIndex === i ? (
+                            <Check className="w-3.5 h-3.5 text-green-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          {copiedIndex === i ? 'Copied' : 'Copy'}
+                        </button>
+                        {i === messages.length - 1 && !isLoading && (
+                          <>
+                            {FOLLOW_UPS.map((f) => (
+                              <button
+                                key={f.label}
+                                onClick={() => sendMessage(f.prompt)}
+                                className="px-2.5 py-1 text-xs text-columbia-700 bg-columbia-50 border border-columbia-200 rounded-full hover:bg-columbia-100 transition-colors"
+                              >
+                                {f.label}
+                              </button>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
                 {isLoading && (
@@ -1029,7 +1169,26 @@ export default function Home() {
           </div>
 
           {/* Input */}
-          <div className="border-t border-slate-200 bg-white p-4">
+          <div className="border-t border-slate-200 glass p-4">
+            {messages.length > 0 && (
+              <div className="max-w-3xl mx-auto mb-3 flex gap-2 overflow-x-auto pb-1">
+                {STUDY_TOOLS.map((tool) => {
+                  const Icon = STUDY_ICONS[tool.id] ?? Sparkles;
+                  return (
+                    <button
+                      key={tool.id}
+                      onClick={() => sendMessage(tool.prompt)}
+                      disabled={isLoading || !documentsLoaded || documents.length === 0}
+                      className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-full hover:border-columbia-400 hover:text-columbia-700 transition-colors disabled:opacity-50"
+                      title={tool.hint}
+                    >
+                      <Icon className="w-3.5 h-3.5 text-columbia-600" />
+                      {tool.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="max-w-3xl mx-auto flex gap-3">
               <input
                 type="text"
@@ -1044,13 +1203,13 @@ export default function Home() {
                         ? 'No documents ticked: tick one in the sidebar to search it...'
                         : `Ask about ${searchScope}...`
                 }
-                className="flex-1 px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-columbia-500 focus:border-transparent transition-shadow"
+                className="flex-1 px-4 py-3 bg-white text-slate-800 placeholder:text-slate-400 border border-slate-300 rounded-2xl shadow-sm focus:outline-none focus:ring-2 focus:ring-columbia-500 focus:border-transparent transition-shadow"
                 disabled={isLoading}
               />
               <button
                 type="submit"
                 disabled={!input.trim() || isLoading || !documentsLoaded}
-                className="px-4 py-3 bg-columbia-600 text-white rounded-xl hover:bg-columbia-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-4 py-3 bg-gradient-to-br from-columbia-500 to-columbia-700 text-white rounded-2xl shadow-md shadow-columbia-600/30 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition"
                 title={documentsLoaded ? 'Send message' : 'Waiting for your documents to load'}
               >
                 <Send className="w-5 h-5" />
